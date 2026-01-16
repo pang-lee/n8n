@@ -1,0 +1,94 @@
+services:
+  # ----------------------------------------
+  # 1. 資料庫服務 (PostgreSQL)
+  # ----------------------------------------
+  postgres:
+    image: postgres:16
+    restart: always
+    environment:
+      # 在這裡直接設定資料庫帳密
+      - POSTGRES_USER=n8n
+      - POSTGRES_PASSWORD=n8n_1234  # 請自行修改此密碼
+      - POSTGRES_DB=n8n
+    volumes:
+      # 資料庫檔案掛載到當前目錄下的 db_data 資料夾
+      - ./db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U n8n -d n8n"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------
+  # 2. n8n 自動化服務
+  # ----------------------------------------
+  n8n:
+    image: n8nio/n8n:latest
+    restart: always
+    user: root
+    ports:
+      - "5678:5678"
+    environment:
+      # --- 資料庫連線設定 (對應上面的 postgres 服務) ---
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=n8n
+      - DB_POSTGRESDB_USER=n8n
+      - DB_POSTGRESDB_PASSWORD=n8n_1234 # 必須與上面一致
+
+      # --- n8n 基本設定 ---
+      - GENERIC_TIMEZONE=Asia/Taipei
+      - TZ=Asia/Taipei
+      # --- 安全性驗證 (建議開啟，保護你的工作流) ---
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=admin
+      - N8N_BASIC_AUTH_PASSWORD=admin_password  # 登入 n8n 介面的密碼
+      - N8N_SECURE_COOKIE=false
+      - N8N_BLOCK_FILE_ACCESS_TO_N8N_FILES=false
+      - WEBHOOK_URL=http://localhost:5678/
+    volumes:
+      # n8n 的工作流與設定檔掛載到當前目錄下的 n8n_data 資料夾
+      - ./n8n_data:/home/node/.n8n
+      - nas_stock_data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  python-worker:
+    build: ./python
+    restart: always
+    container_name: python_linebot
+    volumes:
+      - ./python/app:/app
+      - nas_stock_data:/downloads
+    ports:
+      - "5000:5000"
+    environment:
+      - TZ=Asia/Taipei
+    networks:
+      - default
+
+  ngrok:
+    image: ngrok/ngrok:latest
+    restart: always
+    env_file:
+      - ./ngrok/.env
+    entrypoint: ["/bin/sh", "-c", "ngrok http --domain=$${NGROK_DOMAIN} python-worker:5000"]
+    ports:
+      - "4040:4040"
+    depends_on:
+      - python-worker
+    networks:
+      - default
+
+volumes:
+  nas_stock_data:
+    driver: local
+    driver_opts:
+      type: cifs
+      device: "//$NAS_HOST/$NAS_SHARE/$NAS_FOLDER"
+      o: "username=$NAS_USERNAME,password=$NAS_PASSWORD,vers=3.0,file_mode=0777,dir_mode=0777,addr=$NAS_HOST"
+
+networks:
+  default:

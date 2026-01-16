@@ -1,0 +1,27 @@
+# --- 機密設定 (絕對不能上傳) ---
+.env
+ngrok/.env
+*.env
+
+# --- 資料庫檔案 (Postgres 原始數據) ---
+db_data/
+postgres_data/
+
+# --- n8n 資料 (包含加密金鑰與 Log) ---
+n8n_data/
+.n8n/
+
+# --- Python 機器人下載區 ---
+downloads/
+
+# --- Python 編譯與暫存檔 ---
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+venv/
+.venv/
+
+# --- 作業系統產生的檔案 (Mac/Windows) ---
+.DS_Store
+Thumbs.db
